@@ -1,0 +1,213 @@
+1. Purpose and Scope
+    This document defines the foundational design for an event-based music playback orchestration system. The system enables a designated Conductor to manage playback during private events while allowing Guests to influence the music experience through structured interaction.
+    This document focuses exclusively on:
+    - The Conductor Client (Conductor)
+    - The Backend Orchestration Client (Orchestrator)
+    - Their relationship, responsibilities, and communication patterns
+Third party music providers (e.g., Spotify) are intentionally out of scope for this phase and treated as an abstract execution layer.
+
+
+2. Goals and Non-Goals
+    Goals
+    - Establish a clear separation of concerns between Conductor, Backend, and future Guest clients
+    - Define the Conductor as the authoritative operator of an event session
+    - Centralize event state, queue logic, and rules in the Backend
+    - Enable deterministic, recoverable playback orchestration
+    - Provide a foundation that supports future provider integrations and feature expansion
+    
+    Non-Goals
+    - Defining provider-specific APIs or SDK usage
+    - Implementing guest-facing clients
+    - Designing audio playback internals
+    - Solving licensing or distribution concerns
+
+
+3. Core System Concepts
+    3.1 Event 
+        A time-bound session representing a private gathering (e.g., wedding, party). 
+        An Event:
+        - Has exactly ONE ACTIVE Conductor
+        - Has zero or more Guests
+        - Owns a queue, ruleset, and playback state 
+        - Exists independently of playback devices
+
+    3.2 Conductor
+        The Conductor is a trusted operator responsible for:
+        - Initiating and terminating Events 
+        - Managing playback
+        - Applying overrides
+        - Acting as the execution proxy for music providers 
+
+    3.3 Backend
+        The Backend is the system authority responsible for:
+        - Event lifecycle management
+        - Queue and rule enforcement
+        - State reconciliation
+        - Broadcasting authoritative state to all clients 
+        No client is considered authroitative
+
+
+4. System Architecture Overview
+
++----------------+      +---------------+
+|                |      |               |
+|   Conductor    |<---->|    Backend    |
+|    Client      |      | Orchestration |
+|   (Native)     |      |    Service    |
+|                |      |               |
++----------------+      +---------------+
+                            |
+                            | (Future)
+                            V
+                    Music Provider Execurtion
+
+
+5. Conductor Client responsibilities
+    
+    5.1 Event Control
+    - Create Event
+    - Start Event
+    - End Event 
+    - Pause / Resume Event 
+
+    5.2 Playback Control
+    - Play / Pause
+    - Skip
+    - Override next track
+    - Lock / unlock queue 
+    - Emergency stop
+
+    5.3 State Reporting
+    - Notify Backend of:
+      . User-initiated actions
+      . Playback start/stop events 
+      . Device changes
+    - Maintain a heartbeat to signal availability
+
+    5.4 UI Responsibilities 
+    - Display authroitative event state 
+    - Reflect Backend decisions
+    - Provide override affordances
+    - Display system warnings or drift notifications
+    The Conductor does not own queue logic.
+
+
+6. Backend Responsibilities
+    
+    6.1 Event Lifecycle Management 
+    - Create / update / terminate events 
+    - Associate conductor identity with event 
+    - Enforce single active conductor per event 
+
+    6.2 Queue Management 
+    - Maintain canonical queue 
+    - Apply rules (ordering, cooldowns, constraints)
+    - Handle future guest influence inputs
+    - Resolve conflicts deterministically
+
+    6.3 State Authority 
+    - Track 
+      . Current track 
+      . Playback progress
+      . Queue position
+    - Detect drift between intended and actual playback 
+    - Initiate reconciliation actions when required
+
+    6.4 Communication Hub
+    - Accept commands from Conductor 
+    - Broadcast authoritative state updates
+    - Provide real-time event state to connected clients
+
+
+7. Conductor - Backend relationship
+
+    7.1 Authority Model
+    - Backend is the source of truth
+    - Conductor is an operator, not an owner
+    - Backend may accept or reject conductor commands based on rules 
+
+    7.2 Communication Pattern 
+    - Bidirectional, persistent connection (e.g., websocket or equivalent)
+    - Event-scoped session 
+    - Explicit acknowledgement for control actions 
+
+    7.3 Failure Handling
+    - Backend detects conductor disconnect
+    - Event enters "degraded" state 
+    - Playback decisions pause or follow predefined fallback rules 
+    - Conductor may reconnect and resume control 
+
+
+8. Event State Model (Conceptual)
+    An Event minimally tracks:
+    - Event ID 
+    - Conductor ID 
+    - Status (created / active / paused / ended)
+    - Queue (ordered, rule-constrained)
+    - Playback state 
+    - Connected Clients 
+    - Ruleset 
+    State transitions are Backend-Controlled
+
+
+9. Extensibility and Future Features
+    
+    9.1 Guest Clients (Future)
+    - QR-based joining
+    - Voting
+    - Requests
+    - Reactions
+    Guests influence the queue indirectly through Backend logic
+
+    9.2 Multiple Music providers
+    - Spotify
+    - Apple Music
+    - Local libraries
+    - DJ pools
+    Providers act as execution targets only
+
+    9.3 Advanced Rules 
+    - Genre windows
+    - BPM pacing
+    - Guest trust scores
+    - Time-based constraints
+
+    9.4 Analytics
+    - Song popularity
+    - Guest engagement
+    - Event heatmaps
+
+
+10. Security and Trust Assumptions
+    - Backend credentials are never exposed to clients 
+    - Event sessions are scoped and time-bound
+    - All client inputs are validated
+    - Conductor privileges are explicit and revocable
+    
+
+11. Development Phases (High-Level)
+
+    Phase 1: Core Infrastructure
+        - Backend event model 
+        - Conductor client shell 
+        - Persistent communication
+        - Manual queue control 
+
+    Phase 2: Stability and Reconciliation 
+        - Heartbeats
+        - Drift detection
+        - Recovery logic
+
+    Phase 3: Guest Influence Layer 
+        - Read-only guest state 
+        - Request intake 
+        - Voting logic
+
+    Phase 4: Provider integrations
+        - Playback execution abstraction
+        - Provider adapters
+
+
+12. Summary
+    This system is designed around authority, determinism, and recoverability. Playback is treated as an execution detail, not a source of truth. The Backend orchestrates; the Conductor operates.
+    This document establishes a stable foundation for iterative development and future expansion without architectural rewrites.
